@@ -18,6 +18,8 @@ dependencies:
   - dask=2023.4.0=pyhd8ed1ab_0
   - distributed=2023.4.0=pyhd8ed1ab_0
   - dm-tree=0.1.6
+  - gcc=11.4.0
+  - gxx=11.4.0
   - grpcio-tools=1.54.2
   - grpcio=1.54.2
   - libprotobuf=3.21.12
@@ -49,4 +51,3 @@ dependencies:
   - torchaudio=0.13.1
   - torchvision=0.14.1
   - typing-extensions=4.3.0
-
