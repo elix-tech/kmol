@@ -1,4 +1,4 @@
-FROM ubuntu:20.04 as base
+FROM ubuntu:24.04 AS base
 
 COPY scripts/install-packages.sh /usr/local/bin/install-packages.sh
 
@@ -24,7 +24,7 @@ RUN \
   /usr/sbin/locale-gen && \
   /usr/sbin/update-locale
 
-ENV LC_ALL en_US.UTF-8
+ENV LC_ALL=en_US.UTF-8
 
 RUN mkdir -p /etc/xdg/pip && \
     ( echo "[global]"; \
@@ -33,13 +33,13 @@ RUN mkdir -p /etc/xdg/pip && \
     ) > /etc/xdg/pip/pip.conf
 
 # Downloading and setting up conda
-FROM base as conda-install
+FROM base AS conda-install
 
 RUN /usr/local/bin/install-packages.sh wget
 
 RUN mkdir -p /opt/elix
 
-ARG CONDA_VERSION=24.3.0-0
+ARG CONDA_VERSION=25.11.0-1
 RUN bash -c '( wget -O ./Miniforge3-${CONDA_VERSION}-Linux-x86_64.sh https://github.com/conda-forge/miniforge/releases/download/${CONDA_VERSION}/Miniforge3-${CONDA_VERSION}-Linux-x86_64.sh && \
     chmod 755 ./Miniforge3-${CONDA_VERSION}-Linux-x86_64.sh && \
     ./Miniforge3-${CONDA_VERSION}-Linux-x86_64.sh -b -p /opt/elix-inc/py-runtime && \
@@ -60,7 +60,7 @@ FROM base
 ENV NVIDIA_VISIBLE_DEVICES=all
 ENV MPLCONFIGDIR=/home/kmol/data/.mplconfig
 
-RUN /usr/local/bin/install-packages.sh gosu wget build-essential libxml2-dev
+RUN /usr/local/bin/install-packages.sh adduser gosu wget build-essential libxml2-dev vim
 
 COPY --from=conda-install /opt/elix-inc /opt/elix-inc
 
@@ -79,7 +79,11 @@ RUN bash -c '( \
  conda clean -a -f -y )'
 
 COPY scripts/run_kmol.sh /opt/elix-inc/run_kmol.sh
+COPY scripts/run_mila.sh /opt/elix-inc/run_mila.sh
+COPY scripts/run_script.sh /opt/elix-inc/run_script.sh
 RUN chmod 755 /opt/elix-inc/run_kmol.sh
+RUN chmod 755 /opt/elix-inc/run_mila.sh
+RUN chmod 755 /opt/elix-inc/run_script.sh
 
 RUN mkdir -p /opt/src
 ADD kmol.tar.gz /opt/src
