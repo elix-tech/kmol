@@ -41,7 +41,7 @@ class MaskedLoss(torch.nn.Module):
 
     def forward(self, logits: torch.Tensor, ground_truth: torch.Tensor) -> torch.Tensor:
         mask = ground_truth == ground_truth
-        ground_truth_copy = ground_truth.clone()  # Avoid side-effect from next line!
+        ground_truth_copy = ground_truth.clone().float()
         ground_truth_copy[~mask] = 0
         return self._loss(logits, ground_truth_copy, mask)
 

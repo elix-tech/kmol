@@ -38,6 +38,9 @@ class CsvLoader(AbstractLoader):
         self._target_columns = target_column_names
 
         self._dataset = pd.read_csv(input_path)
+        for col in self._target_columns:
+            if col in self._dataset.columns:
+                self._dataset[col] = pd.to_numeric(self._dataset[col], errors='coerce')
 
     def __len__(self) -> int:
         return self._dataset.shape[0]
@@ -162,6 +165,10 @@ class SdfLoader(CsvLoader):
 
         dataset = PandasTools.LoadSDF(input_path)
         dataset["smiles"] = [Chem.MolToSmiles(smiles) for smiles in dataset["ROMol"]]
+
+        for col in self._target_columns + self._input_columns:
+            if col in dataset.columns and col != "smiles":
+                 dataset[col] = pd.to_numeric(dataset[col], errors='coerce')
 
         return dataset
 
