@@ -32,6 +32,9 @@ from kmol.model.architectures import AlphaFold
 from kmol.vendor.openfold.data import templates, data_pipeline, feature_pipeline
 from kmol.vendor.openfold.config import model_config
 from kmol.vendor.openfold.utils.tensor_utils import tensor_tree_map
+import requests
+import time
+from kmol.core.helpers import Timer
 
 import algos
 
@@ -67,7 +70,6 @@ class AbstractFeaturizer(metaclass=ABCMeta):
         self.device = device
 
     def run(self, data: DataPoint) -> None:
-        # try:
         if len(self._inputs) != len(self._outputs):
             raise FeaturizationError("Inputs and mappings must have the same length.")
 
@@ -76,16 +78,6 @@ class AbstractFeaturizer(metaclass=ABCMeta):
             data.inputs[self._outputs[index]] = self.__process(raw_data, data)
             if self._rewrite:
                 data.inputs.pop(self._inputs[index])
-        # except (
-        #     FeaturizationError,
-        #     ValueError,
-        #     IndexError,
-        #     AttributeError,
-        #     TypeError,
-        # ) as e:
-        #     error_msg = "[WARNING] Could not run featurizer '{}' on '{}' --- {}".format(self.__class__.__name__, data.id_, e)
-        #     raise FeaturizationError(error_msg) from e
-
 
 class AbstractTorchGeometricFeaturizer(AbstractFeaturizer):
     """
@@ -1174,7 +1166,6 @@ class AtomTypeExtensionFeaturizer(AbstractFeaturizer):
 
         ligand_ids, protein_ids = data.original_atom_ids[~data.protein_mask], data.original_atom_ids[data.protein_mask]
 
-        # Compute  additional atom type for protein note we don't use antechamber due to computation time on a complex.
         protein_at = {}
         if "PDB" in self.protein_atom_types:
             pdb_atom_types = complex_struct.getElements()
@@ -1183,7 +1174,6 @@ class AtomTypeExtensionFeaturizer(AbstractFeaturizer):
 
         self.extract_sybyl_atom_type(data["mol2_path"], ligand_at, ligand_ids, protein_at, protein_ids)
 
-        # Concatenate in the proper order and pass to tensor.
         ligand_at = np.stack([ligand_at[k] for k in self.ligand_atom_types], axis=1)
         protein_at = np.stack([protein_at[k] for k in self.protein_atom_types], axis=1)
         data["z"] = torch.from_numpy(ligand_at).long()
@@ -1286,3 +1276,51 @@ class ReactionFeaturizer(AbstractFeaturizer):
         ]
 
         return torch.FloatTensor(np.sum(fingerprints, axis=0, dtype=np.uint8))
+
+
+class ExternalApiFeaturizer(AbstractFeaturizer):
+    def __init__(
+        self,
+        inputs: List[str],
+        outputs: List[str],
+        url: str,
+        method: str = "GET",
+        rate_limit: float = 0.2,
+        smiles_parameter_name: Optional[str] = None,
+        should_cache: bool = False,
+        rewrite: bool = True,
+    ):
+        super().__init__(inputs, outputs, should_cache, rewrite)
+        self.url = url
+        self.method = method
+        self.rate_limit = rate_limit
+        self.smiles_parameter_name = smiles_parameter_name
+        self.last_request = 0
+        self.timer = Timer()
+
+    def _process(self, data: str, entry: DataPoint) -> float:
+        self._update_timestamps()
+        smiles = data
+        try:
+            endpoint = self.url.replace("{smiles}", smiles)
+            data_payload = {self.smiles_parameter_name: smiles} if self.smiles_parameter_name else None
+            
+            response = requests.request(method=self.method, url=endpoint, data=data_payload)
+            if response.status_code == 200:
+                try:
+                    return float(response.text)
+                except ValueError:
+                    data = response.json()
+                    if isinstance(data, dict) and "value" in data:
+                        return float(data["value"])
+                    return float(data)
+            raise requests.RequestException(f"Status code {response.status_code}: {response.text}")
+        except Exception as e:
+            error_msg = f"[WARNING] External API calculator failed for '{smiles}': {e}"
+            raise FeaturizationError(error_msg) from e
+
+    def _update_timestamps(self) -> None:
+        time_since_last_request = self.timer() - self.last_request
+        if time_since_last_request < self.rate_limit:
+            time.sleep(self.rate_limit - time_since_last_request)
+        self.last_request = self.timer()

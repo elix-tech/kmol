@@ -8,6 +8,8 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, Optional, List, Dict, Any, DefaultDict
+import sys
+import importlib.util
 
 import torch
 from openbabel import pybel
@@ -78,6 +80,7 @@ class Config(AbstractConfiguration):
 
     augmentations: List[Dict[str, Any]] = None
     static_augmentations: List[Dict[str, Any]] = None
+    custom_featurizers: List[str] = field(default_factory=list)
     seed: int = 42
 
     def should_parallelize(self) -> bool:
@@ -114,6 +117,17 @@ class Config(AbstractConfiguration):
 
         if self.differential_privacy["enabled"]:
             DifferentialPrivacy.setup(**self.differential_privacy["options"])
+
+        for custom_featurizer in self.custom_featurizers:
+            if os.path.isdir(custom_featurizer):
+                sys.path.append(custom_featurizer)
+            elif os.path.isfile(custom_featurizer) and custom_featurizer.endswith(".py"):
+                spec = importlib.util.spec_from_file_location("custom_featurizer_module", custom_featurizer)
+                module = importlib.util.module_from_spec(spec)
+                sys.modules[spec.name] = module
+                spec.loader.exec_module(module)
+            else:
+                logging.warning(f"Could not load custom featurizer: {custom_featurizer}")
 
     def check_update_config(self):
         if self.job_command not in ["find_best_checkpoint", "find_threshold"]:
