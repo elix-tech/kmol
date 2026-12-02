@@ -16,7 +16,10 @@ from functools import reduce
 from operator import mul
 
 import torch
-import attn_core_inplace_cuda
+try:
+    import attn_core_inplace_cuda
+except ImportError:  # optional CUDA kernel, only needed for OpenFold/AlphaFold models
+    attn_core_inplace_cuda = None
 
 
 SUPPORTED_DTYPES = [torch.float32, torch.bfloat16]
