@@ -7,7 +7,7 @@ from Cython.Build import cythonize
 
 import numpy
 import torch.cuda
-from torch.utils.cpp_extension import BuildExtension, CUDAExtension
+from torch.utils.cpp_extension import BuildExtension, CUDAExtension, CUDA_HOME
 
 
 version_dependent_macros = [
@@ -25,7 +25,8 @@ extra_cuda_flags = [
     "--expt-extended-lambda",
 ]
 
-openfold = CUDAExtension(
+def make_openfold_ext():
+  return CUDAExtension(
     name="attn_core_inplace_cuda",
     sources=[
         "src/kmol/vendor/openfold/utils/kernel/csrc/softmax_cuda.cpp",
@@ -44,7 +45,10 @@ graphormer = Extension("algos", ["src/kmol/vendor/graphormer/algos.pyx"], includ
 graphormer.define_macros += [("NPY_NO_DEPRECATED_API", "NPY_1_7_API_VERSION")]
 
 modules = []
-modules += [openfold]
+if CUDA_HOME is not None:
+    modules += [make_openfold_ext()]
+else:
+    print("kMoL: no CUDA toolkit found, skipping the optional OpenFold CUDA kernel")
 modules += cythonize([graphormer], compiler_directives={'language_level' : "3"})
 
 setup(ext_modules=modules, cmdclass={"build_ext": BuildExtension})

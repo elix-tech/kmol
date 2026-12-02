@@ -41,7 +41,10 @@ from kmol.vendor.openfold.utils.tensor_utils import (
     flatten_final_dims,
 )
 
-import attn_core_inplace_cuda
+try:
+    import attn_core_inplace_cuda
+except ImportError:  # optional CUDA kernel, only needed for OpenFold/AlphaFold models
+    attn_core_inplace_cuda = None
 
 class AngleResnetBlock(nn.Module):
     def __init__(self, c_hidden):
